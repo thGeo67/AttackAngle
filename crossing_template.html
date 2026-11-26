@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Silty-Layer Crossing Analysis</title>
+<style>
+  :root{
+    --ink:#1d2733; --paper:#fbfaf7; --panel:#ffffff; --chrome:#243240;
+    --accent:#d9822b; --line:#e3e0d8; --muted:#6a7682; --good:#2e8b57; --bad:#c0392b;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{font-family:"Segoe UI",system-ui,-apple-system,sans-serif; background:#eceae4;
+       color:var(--ink); padding:0 0 40px;}
+  header{background:var(--chrome); color:#f2f0ea; padding:16px 26px;}
+  header h1{font-size:19px; font-weight:600;}
+  header .sub{font-size:12px; color:#aab8c4; margin-top:3px;}
+  .container{max-width:1240px; margin:0 auto; padding:0 20px;}
+  section{background:var(--panel); border:1px solid var(--line); border-radius:8px;
+          margin-top:20px; padding:18px 20px;}
+  section h2{font-size:14px; font-weight:600; margin-bottom:12px; color:#2a3a49;
+             display:flex; align-items:baseline; gap:10px; flex-wrap:wrap;}
+  section h2 .hint{font-size:11px; color:var(--muted); font-weight:400;}
+
+  .bar{display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:12px;}
+  .bar .lbl{font-size:12px; color:#dfe6ec; margin-right:2px;}
+  .chip{display:inline-flex; align-items:center; gap:6px; background:#2e3f50;
+        border:1px solid #44566a; border-radius:5px; padding:4px 10px 4px 7px;
+        font-size:12px; color:#dfe6ec; cursor:pointer; user-select:none;}
+  .chip input{cursor:pointer; accent-color:var(--accent); margin:0; width:14px; height:14px;}
+  .chip.plan{border-style:dashed;}
+  .btn{background:#2e3f50; color:#dfe6ec; border:1px solid #44566a; border-radius:5px;
+       padding:4px 10px; font-size:11.5px; cursor:pointer;}
+  .btn:hover{border-color:var(--accent);}
+
+  .kpis{display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:12px;}
+  .kpi{border:1px solid var(--line); border-radius:6px; padding:10px 12px; background:#fdfcf9;}
+  .kpi .v{font-size:22px; font-weight:600;}
+  .kpi .k{font-size:11px; color:var(--muted); margin-top:2px; line-height:1.4;}
+
+  .ctrls{display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; font-size:12px;
+         margin-bottom:10px; color:#3a4a58;}
+  .ctrls select{border:1px solid #cfcabd; border-radius:4px; padding:3px 6px; font-size:12px;
+                background:#fff;}
+  .grid2{display:grid; grid-template-columns:3fr 2fr; gap:18px;}
+  @media (max-width:900px){ .grid2{grid-template-columns:1fr;} }
+  canvas{display:block; width:100%; background:#fdfcf9; border:1px solid var(--line);
+         border-radius:6px;}
+  #scatter{height:430px; cursor:crosshair;}
+  #boxes{height:430px;}
+  #heat{height:300px;}
+  #track{height:520px; cursor:crosshair;}
+  .legend{display:flex; flex-wrap:wrap; gap:8px 14px; margin-top:10px; font-size:11.5px;}
+  .legend .item{display:flex; align-items:center; gap:6px; cursor:pointer; user-select:none;}
+  .legend .item.off{opacity:.33; text-decoration:line-through;}
+  .legend .dot{width:11px; height:11px; border-radius:50%; border:1px solid rgba(0,0,0,.3);}
+
+  .tip{position:fixed; pointer-events:none; background:#1d2733; color:#f2f0ea; font-size:11.5px;
+       padding:7px 9px; border-radius:5px; line-height:1.5; display:none; z-index:10;
+       font-family:"Consolas","Menlo",monospace; max-width:340px;}
+
+  .tablewrap{max-height:460px; overflow:auto;}
+  table{width:100%; border-collapse:collapse; font-size:12.5px;}
+  th,td{padding:6px 8px; text-align:right; border-bottom:1px solid var(--line); white-space:nowrap;}
+  th{cursor:pointer; user-select:none; color:#31404e; font-weight:600; position:sticky; top:0;
+     background:#fff; border-bottom:2px solid #cfcabd;}
+  th:hover{color:var(--accent);}
+  td.l, th.l{text-align:left;}
+  tbody tr{cursor:pointer;}
+  tbody tr:hover{background:#f4f1ea;}
+  tr.trouble td.k{color:var(--bad); font-weight:600;}
+  .risk-HIGH{color:#fff; background:var(--bad); border-radius:3px; padding:1px 6px;}
+  .risk-ELEVATED{color:#fff; background:var(--accent); border-radius:3px; padding:1px 6px;}
+  .risk-LOW{color:#fff; background:var(--good); border-radius:3px; padding:1px 6px;}
+  .risk-NO{color:#fff; background:#8a96a2; border-radius:3px; padding:1px 6px;}
+  .note{font-size:11.5px; color:var(--muted); line-height:1.6;}
+  .note b{color:#3a4a58;}
+  .thr{font-size:12.5px; line-height:1.7; color:#2a3a49;}
+  footer{font-size:11px; color:var(--muted); text-align:center; margin-top:24px;}
+</style>
+</head>
+<body>
+<header>
+  <div class="container">
+    <h1>Silty-Layer Crossing Analysis</h1>
+    <div class="sub" id="subtitle"></div>
+    <div class="bar" id="wellbar"><span class="lbl">Wells:</span></div>
+    <div class="bar" id="kindbar"><span class="lbl">Events:</span></div>
+  </div>
+</header>
+
+<div class="container">
+
+  <section>
+    <h2>Overview <span class="hint">for the wells and event types ticked above</span></h2>
+    <div class="kpis" id="kpis"></div>
+  </section>
+
+  <section>
+    <h2>Outcome vs. geometry
+      <span class="hint">hover a point for details · click it to open the well track · click legend items to hide</span></h2>
+    <div class="ctrls">
+      <label>X <select id="xSel"></select></label>
+      <label>Y <select id="ySel"></select></label>
+      <label>Colour <select id="cSel"></select></label>
+      <label><input type="checkbox" id="logY"> log Y</label>
+      <label><input type="checkbox" id="showThr" checked> show threshold</label>
+    </div>
+    <div class="grid2">
+      <div><canvas id="scatter"></canvas><div class="legend" id="legend"></div></div>
+      <div><canvas id="boxes"></canvas>
+        <div class="note" style="margin-top:6px">Same Y metric per crossing class
+          (direction through the section / dip relative to drilling direction). Box = quartiles, line = median.</div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Operating envelope <span class="hint">trouble rate by entry attack angle and layer thickness (events currently shown)</span></h2>
+    <div class="grid2">
+      <div><canvas id="heat"></canvas></div>
+      <div>
+        <div class="thr" id="thrBox"></div>
+        <div class="note" style="margin-top:10px" id="troubleDef"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="planSec" style="display:none">
+    <h2>Planned crossings <span class="hint">scored against historical events with a similar entry angle</span></h2>
+    <div class="tablewrap"><table id="planTbl"></table></div>
+  </section>
+
+  <section>
+    <h2>Well track <select id="wellSel" style="font-size:12px"></select>
+      <span class="hint" id="trackHint"></span></h2>
+    <canvas id="track"></canvas>
+    <div class="note" style="margin-top:6px">Top: attack angle along hole (grey band = ±low-angle limit).
+      Middle: stratigraphic position (m, down = deeper in the section), or ROP when there is no angle curve; silty intervals shaded.
+      Bottom: VSH and MSE where available.</div>
+  </section>
+
+  <section>
+    <h2>Events <span class="hint">click a header to sort · click a row to open its track</span></h2>
+    <div class="tablewrap"><table id="evTbl"></table></div>
+  </section>
+
+  <section>
+    <h2>How to read this</h2>
+    <div class="note">
+      <b>Attack angle α</b> — angle between wellbore and bedding at layer entry; positive = moving down-section, negative = up-section.
+      <b>Dip class</b> — <i>downdip</i>: beds dip in the drilling direction; <i>updip</i>: beds dip toward the bit; <i>strike</i>: drilling roughly along strike.
+      <b>Crossing</b> — left the layer through the far boundary. <b>Bounce</b> — turned inside and left the way it came.
+      <b>Expected MD</b> = TST / sin|α<sub>in</sub>|, the length geometry alone requires. <b>Lost MD</b> = MD in layer − expected MD (all of it for a bounce).
+      <b>Turn ratio</b> = |dα/dMD| in layer ÷ in host rock before entry (&lt;1 = the well responds less in the layer).
+      <b>Steer eff.</b> = achieved ÷ commanded build (needs STEER + TF in the drilling data).
+      <b>MSE / UCS contrast</b> = layer ÷ host (MSE from drilling data; UCS proxy from sonic).
+      Attack angles below ~2° are very sensitive to the dip model — check dip uncertainty before trusting a threshold.
+    </div>
+  </section>
+
+  <footer>Generated offline by crossing_analysis.py · screening aid, not a substitute for engineering review</footer>
+</div>
+<div class="tip" id="tip"></div>
+
+<script>
+const D = /*__DATA__*/;
+
+// ------------------------------------------------------------------ setup
+const PAL = ["#1f77b4","#d9822b","#2e8b57","#c0392b","#8e6bbf","#8c564b","#d36ba6",
+             "#7f7f7f","#b5a033","#17a2b8","#34495e","#e67e22"];
+const EV = D.events.map((e, i) => Object.assign({_i: i}, e));
+const HIST_KINDS = ["crossing", "bounce", "truncated"];
+const wells = [...new Set(EV.map(e => e.well).concat(Object.keys(D.tracks)))];
+const state = {wells: new Set(wells), kinds: new Set(["crossing","bounce"]),
+               hidden: new Set(), sortKey: "abs_alpha_in", sortAsc: true, sel: null};
+
+const XOPTS = [["abs_alpha_in","|α| at entry (°)"],["tst","Layer TST (m)"],
+  ["appdip_in","Apparent dip (°)"],["mse_contrast","MSE contrast (layer/host)"],
+  ["ucs_contrast","UCS contrast (layer/host)"],["rop_contrast","ROP contrast (layer/host)"],
+  ["torque_contrast","Torque contrast (layer/host)"],["dip_in","True dip (°)"],
+  ["alpha_in_calc","|α| calculated (°)"]];
+const YOPTS = [["lost_md","Lost MD (m)"],["md_in_layer","MD in layer (m)"],
+  ["excess_ratio","Excess ratio (actual/expected)"],["md_to_turn","MD to turn — bounces (m)"],
+  ["low_angle_md","Low-angle MD (m)"],["turn_ratio","Turn ratio (layer/host)"],
+  ["steer_eff_layer","Steer efficiency in layer"],["mse_contrast","MSE contrast"],
+  ["torque_contrast","Torque contrast"],["rop_contrast","ROP contrast"],
+  ["alpha_diff","|α| provided − calculated (°)"]];
+const COPTS = [["class","Crossing class"],["direction","Direction"],["dip_class","Dip class"],
+  ["kind","Event type"],["well","Well"],["layer","Layer"],["tstbin","Thickness class"],["bha","BHA"],
+  ["alpha_source","Angle source"]];
+
+function tstBin(t){
+  if (t == null) return "n/a";
+  const b = D.config.tstBins, L = D.config.tstLabels;
+  for (let i = 0; i < L.length; i++){
+    const hi = b[i+1]; if (hi == null || t < hi) return L[i];
+  }
+  return L[L.length-1];
+}
+EV.forEach(e => { e.tstbin = tstBin(e.tst);
+  if (e.alpha_in_calc != null) e.alpha_in_calc = Math.abs(e.alpha_in_calc); });
+
+function fill(sel, opts, def){
+  sel.innerHTML = opts.map(([v,l]) => `<option value="${v}">${l}</option>`).join("");
+  sel.value = def;
+}
+const $ = id => document.getElementById(id);
+fill($("xSel"), XOPTS, "abs_alpha_in");
+fill($("ySel"), YOPTS, "lost_md");
+fill($("cSel"), COPTS, "class");
+
+const fmt = (v, d=2) => v == null || Number.isNaN(v) ? "–" :
+  (typeof v === "number" ? Number.isInteger(v) ? String(v) : (Math.abs(v) >= 1000 ? v.toFixed(0) : v.toFixed(d)) : String(v));
+
+// ------------------------------------------------------------------ header bars
+(function(){
+  const n = EV.filter(e => e.status === "drilled").length;
+  const p = EV.filter(e => e.status === "planned").length;
+  $("subtitle").textContent = `${wells.length} wells · ${n} historical layer events · ${p} planned crossings` +
+     (D.notes.filter(n => /skipped/.test(n)).length ? ` · ${D.notes.filter(n => /skipped/.test(n)).length} well(s) skipped` : "");
+  const wb = $("wellbar");
+  wells.forEach(w => {
+    const st = (D.tracks[w] || {}).status || "drilled";
+    const c = document.createElement("label");
+    c.className = "chip" + (st === "planned" ? " plan" : "");
+    c.title = st === "planned" ? "planned well" : "drilled well";
+    c.innerHTML = `<input type="checkbox" checked> ${w}${st === "planned" ? " (plan)" : ""}`;
+    c.querySelector("input").onchange = ev => {
+      ev.target.checked ? state.wells.add(w) : state.wells.delete(w); render();
+    };
+    wb.appendChild(c);
+  });
+  const all = document.createElement("button"); all.className = "btn"; all.textContent = "All";
+  all.onclick = () => { wb.querySelectorAll("input").forEach(i => i.checked = true);
+    wells.forEach(w => state.wells.add(w)); render(); };
+  const none = document.createElement("button"); none.className = "btn"; none.textContent = "Clear";
+  none.onclick = () => { wb.querySelectorAll("input").forEach(i => i.checked = false);
+    state.wells.clear(); render(); };
+  wb.append(all, none);
+
+  const kb = $("kindbar");
+  [["crossing","Crossings"],["bounce","Bounces"],["truncated","Truncated (at log end)"]].forEach(([k,l]) => {
+    const c = document.createElement("label"); c.className = "chip";
+    c.innerHTML = `<input type="checkbox" ${state.kinds.has(k) ? "checked" : ""}> ${l}`;
+    c.querySelector("input").onchange = ev => {
+      ev.target.checked ? state.kinds.add(k) : state.kinds.delete(k); render();
+    };
+    kb.appendChild(c);
+  });
+})();
+
+function shown(){
+  return EV.filter(e => e.status === "drilled" && state.wells.has(e.well) && state.kinds.has(e.kind));
+}
+function visible(list){
+  const ck = $("cSel").value;
+  return list.filter(e => !state.hidden.has(String(e[ck] ?? "n/a")));
+}
+
+// ------------------------------------------------------------------ canvas helpers
+function prep(cv){
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  cv.width = Math.max(1, r.width * dpr); cv.height = Math.max(1, r.height * dpr);
+  const g = cv.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0);
+  g.clearRect(0,0,r.width,r.height); g.font = "11px Segoe UI, system-ui, sans-serif";
+  return [g, r.width, r.height];
+}
+function niceTicks(lo, hi, n=6){
+  if (!(hi > lo)) { hi = lo + 1; }
+  const span = hi - lo, step0 = span / n, mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const step = [1,2,2.5,5,10].map(m => m*mag).find(s => s >= step0) || mag*10;
+  const out = []; for (let v = Math.ceil(lo/step)*step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+function axes(g, x0, y0, w, h, xs, ys, xl, yl, ylog){
+  g.strokeStyle = "#e3e0d8"; g.fillStyle = "#6a7682"; g.lineWidth = 1;
+  xs.ticks.forEach(t => { const x = xs.f(t); g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y0+h); g.stroke();
+    g.textAlign = "center"; g.fillText(fmtTick(t), x, y0+h+14); });
+  ys.ticks.forEach(t => { const y = ys.f(t); g.beginPath(); g.moveTo(x0, y); g.lineTo(x0+w, y); g.stroke();
+    g.textAlign = "right"; g.fillText(fmtTick(t), x0-5, y+4); });
+  g.strokeStyle = "#9aa4ad"; g.strokeRect(x0, y0, w, h);
+  g.fillStyle = "#31404e"; g.textAlign = "center"; g.fillText(xl, x0 + w/2, y0 + h + 30);
+  g.save(); g.translate(x0 - 42, y0 + h/2); g.rotate(-Math.PI/2); g.fillText(yl, 0, 0); g.restore();
+}
+function fmtTick(t){ return Math.abs(t) >= 1000 ? t.toFixed(0) :
+  Math.abs(t) >= 10 ? (+t.toFixed(1)).toString() : (+t.toPrecision(3)).toString(); }
+function linScale(lo, hi, a, b, pad=0.04){
+  if (pad && hi > lo){ const sp = hi - lo; hi += sp * pad; if (lo !== 0) lo -= sp * pad; }
+  const ticks = niceTicks(lo, hi); const L = Math.min(lo, ticks[0] ?? lo), H = Math.max(hi, ticks[ticks.length-1] ?? hi);
+  return {f: v => a + (v - L) / (H - L || 1) * (b - a), ticks, lo: L, hi: H};
+}
+function logScale(lo, hi, a, b){
+  lo = Math.max(lo, 1e-3); hi = Math.max(hi, lo * 10);
+  const L = Math.floor(Math.log10(lo)), H = Math.ceil(Math.log10(hi));
+  const ticks = []; for (let k = L; k <= H; k++) ticks.push(Math.pow(10, k));
+  return {f: v => a + (Math.log10(Math.max(v, Math.pow(10,L))) - L) / (H - L || 1) * (b - a), ticks, lo: 10**L, hi: 10**H};
+}
+function colourMap(list, key){
+  const cats = [...new Set(list.map(e => String(e[key] ?? "n/a")))].sort();
+  const m = {}; cats.forEach((c, i) => m[c] = PAL[i % PAL.length]); return [m, cats];
+}
+
+// ------------------------------------------------------------------ KPIs
+function renderKpis(list){
+  const hc = list.filter(e => e.kind === "crossing" || e.kind === "bounce");
+  const tr = hc.filter(e => e.trouble).length;
+  const b = hc.filter(e => e.kind === "bounce").length;
+  const lost = hc.map(e => e.lost_md).filter(v => v != null).reduce((a, v) => a + v, 0);
+  const low = hc.filter(e => e.abs_alpha_in < D.config.lowAngle);
+  const lowTr = low.filter(e => e.trouble).length;
+  const k = [
+    [hc.length, "crossing + bounce events"],
+    [b, "bounces (turned inside the layer)"],
+    [hc.length ? Math.round(100*tr/hc.length) + " %" : "–", `troublesome events (${tr})`],
+    [low.length ? Math.round(100*lowTr/low.length) + " %" : "–", `trouble rate when |α| < ${D.config.lowAngle}° (n=${low.length})`],
+    [lost.toFixed(0) + " m", "total lost MD"],
+  ];
+  $("kpis").innerHTML = k.map(([v, l]) => `<div class="kpi"><div class="v">${v}</div><div class="k">${l}</div></div>`).join("");
+}
+
+// ------------------------------------------------------------------ threshold (1-split)
+function stump(list, minSide=3){
+  const ev = list.filter(e => (e.kind === "crossing" || e.kind === "bounce") && e.abs_alpha_in != null);
+  if (ev.length < 2*minSide) return null;
+  const a = [...new Set(ev.map(e => e.abs_alpha_in))].sort((p, q) => p - q);
+  let best = null;
+  for (let i = 0; i < a.length - 1; i++){
+    const t = (a[i] + a[i+1]) / 2;
+    const lo = ev.filter(e => e.abs_alpha_in < t), hi = ev.filter(e => e.abs_alpha_in >= t);
+    if (lo.length < minSide || hi.length < minSide) continue;
+    const rl = lo.filter(e => e.trouble).length / lo.length, rh = hi.filter(e => e.trouble).length / hi.length;
+    if (!best || rl - rh > best.diff) best = {alpha: t, diff: rl - rh, rl, rh, nl: lo.length, nh: hi.length};
+  }
+  return best;
+}
+
+// ------------------------------------------------------------------ scatter
+let scatterPts = [];
+function renderScatter(list){
+  const cv = $("scatter"); const [g, W, H] = prep(cv);
+  const xk = $("xSel").value, yk = $("ySel").value, ck = $("cSel").value, ylog = $("logY").checked;
+  const [cmap, cats] = colourMap(list, ck);
+  const vis = visible(list).filter(e => e[xk] != null && e[yk] != null && (!ylog || e[yk] > 0));
+  const x0 = 58, y0 = 14, w = W - x0 - 16, h = H - y0 - 44;
+  const xv = vis.map(e => e[xk]), yv = vis.map(e => e[yk]);
+  const xs = linScale(Math.min(0, ...xv), Math.max(...xv, 1), x0, x0 + w);
+  const ys = ylog ? logScale(Math.min(...yv, 1), Math.max(...yv, 10), y0 + h, y0)
+                  : linScale(Math.min(0, ...yv), Math.max(...yv, 1), y0 + h, y0);
+  axes(g, x0, y0, w, h, xs, ys, XOPTS.find(o => o[0] === xk)[1], YOPTS.find(o => o[0] === yk)[1], ylog);
+
+  if (xk === "abs_alpha_in"){
+    // low-angle band
+    g.fillStyle = "rgba(192,57,43,0.06)";
+    g.fillRect(x0, y0, Math.max(0, xs.f(D.config.lowAngle) - x0), h);
+    const thr = stump(vis);
+    if (thr && $("showThr").checked){
+      const x = xs.f(thr.alpha); g.strokeStyle = "#c0392b"; g.setLineDash([5,4]); g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y0 + h); g.stroke(); g.setLineDash([]);
+      g.fillStyle = "#c0392b"; g.textAlign = "left"; g.fillText(`split ≈ ${thr.alpha.toFixed(2)}°`, x + 4, y0 + 12);
+    }
+  }
+  scatterPts = [];
+  vis.forEach(e => {
+    const x = xs.f(e[xk]), y = ys.f(e[yk]);
+    g.beginPath();
+    if (e.kind === "bounce"){ g.moveTo(x, y-6); g.lineTo(x+5.5, y+4); g.lineTo(x-5.5, y+4); g.closePath(); }
+    else g.arc(x, y, 4.5, 0, 2*Math.PI);
+    g.fillStyle = cmap[String(e[ck] ?? "n/a")]; g.globalAlpha = 0.85; g.fill(); g.globalAlpha = 1;
+    g.lineWidth = e.trouble ? 2 : 0.8; g.strokeStyle = e.trouble ? "#1d2733" : "rgba(0,0,0,.35)"; g.stroke();
+    if (state.sel === e._i){ g.beginPath(); g.arc(x, y, 9, 0, 2*Math.PI); g.strokeStyle = "#d9822b"; g.lineWidth = 2; g.stroke(); }
+    scatterPts.push([x, y, e]);
+  });
+  g.fillStyle = "#6a7682"; g.textAlign = "right";
+  g.fillText("● crossing  ▲ bounce  · thick outline = troublesome", x0 + w - 4, y0 + h - 6);
+
+  $("legend").innerHTML = cats.map(c => `<span class="item ${state.hidden.has(c) ? "off" : ""}" data-c="${c}">
+    <span class="dot" style="background:${cmap[c]}"></span>${c}</span>`).join("");
+  $("legend").querySelectorAll(".item").forEach(it => it.onclick = () => {
+    const c = it.dataset.c; state.hidden.has(c) ? state.hidden.delete(c) : state.hidden.add(c); render();
+  });
+}
+function evTip(e){
+  return `<b>${e.well}</b> ${e.layer} · ${e.kind}${e.trouble ? " · TROUBLE" : ""}<br>` +
+    `MD ${fmt(e.md_top,1)}–${fmt(e.md_base,1)} m · ${e.class}<br>` +
+    `α in ${fmt(e.alpha_in)}° / out ${fmt(e.alpha_out)}° · app. dip ${fmt(e.appdip_in)}°<br>` +
+    `TST ${fmt(e.tst)} m · MD in layer ${fmt(e.md_in_layer,1)} m (expected ${fmt(e.md_expected,1)})<br>` +
+    `lost ${fmt(e.lost_md,1)} m · turn ratio ${fmt(e.turn_ratio)} · MSE× ${fmt(e.mse_contrast)}` +
+    (e.blind ? `<br>layer shorter than sensor offset (${fmt(e.sensor_offset,0)} m)` : "");
+}
+const tip = $("tip");
+$("scatter").addEventListener("mousemove", ev => {
+  const r = ev.target.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
+  let best = null, bd = 64;
+  scatterPts.forEach(p => { const d = (p[0]-mx)**2 + (p[1]-my)**2; if (d < bd){ bd = d; best = p; } });
+  if (best){ tip.innerHTML = evTip(best[2]); tip.style.display = "block";
+    tip.style.left = (ev.clientX + 14) + "px"; tip.style.top = (ev.clientY + 10) + "px"; }
+  else tip.style.display = "none";
+});
+$("scatter").addEventListener("mouseleave", () => tip.style.display = "none");
+$("scatter").addEventListener("click", ev => {
+  const r = ev.target.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
+  let best = null, bd = 100;
+  scatterPts.forEach(p => { const d = (p[0]-mx)**2 + (p[1]-my)**2; if (d < bd){ bd = d; best = p; } });
+  if (best) openEvent(best[2]);
+});
+
+// ------------------------------------------------------------------ boxes by class
+function quant(a, q){ const s = [...a].sort((p, r) => p - r); const i = (s.length - 1) * q;
+  const lo = Math.floor(i), hi = Math.ceil(i); return s[lo] + (s[hi] - s[lo]) * (i - lo); }
+function renderBoxes(list){
+  const cv = $("boxes"); const [g, W, H] = prep(cv);
+  const yk = $("ySel").value, ylog = $("logY").checked;
+  const vis = visible(list).filter(e => e[yk] != null && (!ylog || e[yk] > 0));
+  const groups = {}; vis.forEach(e => (groups[e.class] = groups[e.class] || []).push(e));
+  const keys = Object.keys(groups).sort();
+  const x0 = 96, y0 = 34, w = W - x0 - 12, h = H - y0 - 92;
+  const yv = vis.map(e => e[yk]);
+  if (!yv.length){ g.fillStyle = "#6a7682"; g.fillText("No events for this metric", x0 + 10, y0 + 20); return; }
+  const ys = ylog ? logScale(Math.min(...yv), Math.max(...yv), y0 + h, y0)
+                  : linScale(Math.min(0, ...yv), Math.max(...yv, 1), y0 + h, y0);
+  g.strokeStyle = "#e3e0d8"; g.fillStyle = "#6a7682";
+  ys.ticks.forEach(t => { const y = ys.f(t); g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + w, y); g.stroke();
+    g.textAlign = "right"; g.fillText(fmtTick(t), x0 - 5, y + 4); });
+  g.strokeStyle = "#9aa4ad"; g.strokeRect(x0, y0, w, h);
+  const bw = w / Math.max(keys.length, 1);
+  keys.forEach((k, i) => {
+    const v = groups[k].map(e => e[yk]); const cx = x0 + bw * (i + 0.5);
+    const q1 = quant(v, .25), q2 = quant(v, .5), q3 = quant(v, .75);
+    const bx = Math.min(bw * 0.5, 46);
+    g.fillStyle = "rgba(31,119,180,.13)"; g.strokeStyle = "#1f77b4"; g.lineWidth = 1.2;
+    g.fillRect(cx - bx/2, ys.f(q3), bx, ys.f(q1) - ys.f(q3)); g.strokeRect(cx - bx/2, ys.f(q3), bx, ys.f(q1) - ys.f(q3));
+    g.strokeStyle = "#1d2733"; g.lineWidth = 2; g.beginPath(); g.moveTo(cx - bx/2, ys.f(q2)); g.lineTo(cx + bx/2, ys.f(q2)); g.stroke();
+    groups[k].forEach((e, j) => {
+      const jx = cx + ((j * 37) % 17 - 8) * bx / 22;
+      g.beginPath(); g.arc(jx, ys.f(e[yk]), 2.8, 0, 2*Math.PI);
+      g.fillStyle = e.trouble ? "#c0392b" : "rgba(29,39,51,.45)"; g.fill();
+    });
+    const tr = groups[k].filter(e => e.trouble).length;
+    g.save(); g.translate(cx, y0 + h + 8); g.rotate(-Math.PI/5); g.textAlign = "right"; g.fillStyle = "#31404e";
+    g.fillText(k, 0, 6); g.restore();
+    g.fillStyle = "#6a7682"; g.textAlign = "center";
+    g.fillText(`n=${v.length}`, cx, y0 - 18);
+    g.fillText(`${Math.round(100*tr/v.length)}% tr.`, cx, y0 - 6);
+  });
+  g.save(); g.translate(x0 - 42, y0 + h/2); g.rotate(-Math.PI/2); g.fillStyle = "#31404e"; g.textAlign = "center";
+  g.fillText(YOPTS.find(o => o[0] === yk)[1], 0, 0); g.restore();
+}
+
+// ------------------------------------------------------------------ envelope heatmap
+function renderHeat(list){
+  const cv = $("heat"); const [g, W, H] = prep(cv);
+  const vis = visible(list).filter(e => e.kind === "crossing" || e.kind === "bounce");
+  const ab = D.config.alphaBins, tl = D.config.tstLabels;
+  const rows = ab.slice(0, -1).map((a, i) => `${a}–${ab[i+1]}°`);
+  const x0 = 70, y0 = 26, w = W - x0 - 10, h = H - y0 - 30;
+  const cw = w / tl.length, rh = h / rows.length;
+  g.fillStyle = "#31404e"; g.textAlign = "center";
+  tl.forEach((t, j) => g.fillText(t, x0 + cw * (j + .5), y0 - 8));
+  g.textAlign = "right"; rows.forEach((r, i) => g.fillText(r, x0 - 6, y0 + rh * (i + .5) + 4));
+  for (let i = 0; i < rows.length; i++) for (let j = 0; j < tl.length; j++){
+    const cell = vis.filter(e => e.abs_alpha_in >= ab[i] && e.abs_alpha_in < ab[i+1] && e.tstbin === tl[j]);
+    const x = x0 + cw * j, y = y0 + rh * i;
+    if (cell.length){
+      const r = cell.filter(e => e.trouble).length / cell.length;
+      const c = [Math.round(46 + r * (192 - 46)), Math.round(139 + r * (57 - 139)), Math.round(87 + r * (43 - 87))];
+      g.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${0.25 + 0.6 * Math.min(1, cell.length / 5)})`;
+      g.fillRect(x + 1, y + 1, cw - 2, rh - 2);
+      g.fillStyle = "#1d2733"; g.textAlign = "center";
+      g.fillText(`${Math.round(r * 100)}% (n=${cell.length})`, x + cw/2, y + rh/2 + 4);
+    } else { g.fillStyle = "#f3f1ec"; g.fillRect(x + 1, y + 1, cw - 2, rh - 2); }
+  }
+  g.fillStyle = "#6a7682"; g.textAlign = "left";
+  g.fillText("rows: |α| at entry · columns: true stratigraphic thickness · colour green→red = trouble rate, faint = few events", x0, H - 8);
+
+  const t = stump(vis);
+  const byCls = {};
+  [...new Set(vis.map(e => e.class))].forEach(c => { const s = stump(vis.filter(e => e.class === c)); if (s) byCls[c] = s; });
+  let html = t ? `<b>Best single split on entry |α|: ${t.alpha.toFixed(2)}°</b><br>` +
+      `trouble rate ${Math.round(100*t.rl)} % below (n=${t.nl}) vs ${Math.round(100*t.rh)} % above (n=${t.nh})`
+      : `<b>Not enough events</b> for a threshold (need ≥ 3 on each side).`;
+  const cl = Object.entries(byCls);
+  if (cl.length) html += "<br><br><b>Per class</b><br>" + cl.map(([c, s]) =>
+      `${c}: ${s.alpha.toFixed(2)}° (${Math.round(100*s.rl)} % → ${Math.round(100*s.rh)} %, n=${s.nl}/${s.nh})`).join("<br>");
+  html += `<br><br><span class="note">A split is a hint, not a rule: with few events the confidence is low.
+    Look for a split that is stable when you untick single wells.</span>`;
+  $("thrBox").innerHTML = html;
+  $("troubleDef").innerHTML = `<b>Troublesome</b> = lost MD ≥ ${D.config.trouble.lost_md} m or excess ratio ≥ ${D.config.trouble.excess_ratio}
+    (set in TROUBLE in crossing_analysis.py). Low-angle limit ${D.config.lowAngle}°. Host reference window ${D.config.hostWindow} m before entry.`;
+}
+
+// ------------------------------------------------------------------ plan table
+function renderPlan(){
+  if (!D.plan.length){ $("planSec").style.display = "none"; return; }
+  $("planSec").style.display = "";
+  const cols = [["well","Well"],["layer","Layer"],["md_top","Entry MD"],["md_base","Exit MD"],["alpha_in","α (°)"],
+    ["class","Class"],["tst","TST (m)"],["md_in_layer","MD in layer"],["blind","Blind?"],
+    ["hist_n_similar","Similar n"],["hist_trouble_rate","Trouble rate"],["hist_trouble_same_class","Same-class rate"],["risk","Risk"]];
+  const rows = D.plan.filter(p => state.wells.has(p.well));
+  $("planTbl").innerHTML = "<thead><tr>" + cols.map(([k,l]) => `<th class="${k==="well"||k==="layer"||k==="class"?"l":""}">${l}</th>`).join("") +
+    "</tr></thead><tbody>" + rows.map(p => "<tr>" + cols.map(([k]) => {
+      let v = p[k];
+      if (k === "risk") v = `<span class="risk-${String(v).split(" ")[0]}">${v}</span>`;
+      else if (k === "hist_trouble_rate" || k === "hist_trouble_same_class") v = v == null ? "–" : Math.round(v*100) + " %";
+      else if (k === "blind") v = v ? "yes" : "";
+      else v = fmt(v);
+      return `<td class="${k==="well"||k==="layer"||k==="class"?"l":""}">${v}</td>`;
+    }).join("") + "</tr>").join("") + "</tbody>";
+}
+
+// ------------------------------------------------------------------ event table
+const TCOLS = [["well","Well","l"],["layer","Layer","l"],["kind","Type","l k"],["class","Class","l"],
+  ["md_top","Entry MD"],["md_base","Exit MD"],["entry_surface","Entry pick","l"],["exit_surface","Exit pick","l"],
+  ["alpha_in","α in"],["alpha_out","α out"],["alpha_source","α source","l"],["alpha_diff","α prov−calc"],
+  ["appdip_in","App. dip"],["tst","TST"],["tst_source","TST source","l"],
+  ["md_in_layer","MD in layer"],["md_expected","Expected"],["lost_md","Lost MD"],["md_to_turn","MD to turn"],
+  ["turn_ratio","Turn ratio"],["steer_eff_layer","Steer eff."],["mse_contrast","MSE×"],["rop_contrast","ROP×"],
+  ["torque_contrast","Torque×"],["ucs_contrast","UCS×"],["bha","BHA","l"]];
+function renderTable(list){
+  const k = state.sortKey, s = state.sortAsc ? 1 : -1;
+  const rows = [...list].sort((a, b) => {
+    const va = a[k], vb = b[k];
+    if (va == null) return 1; if (vb == null) return -1;
+    return (va > vb ? 1 : va < vb ? -1 : 0) * s;
+  });
+  $("evTbl").innerHTML = "<thead><tr>" + TCOLS.map(([c, l, cls]) =>
+      `<th class="${cls||""}" data-k="${c}">${l}${c === k ? (state.sortAsc ? " ▲" : " ▼") : ""}</th>`).join("") +
+    "</tr></thead><tbody>" + rows.map(e => `<tr data-i="${e._i}" class="${e.trouble ? "trouble" : ""}">` +
+      TCOLS.map(([c, , cls]) => `<td class="${cls||""}">${typeof e[c] === "number" ? fmt(e[c]) : (e[c] ?? "–")}</td>`).join("") +
+      "</tr>").join("") + "</tbody>";
+  $("evTbl").querySelectorAll("th").forEach(th => th.onclick = () => {
+    const kk = th.dataset.k; if (state.sortKey === kk) state.sortAsc = !state.sortAsc; else { state.sortKey = kk; state.sortAsc = true; }
+    renderTable(list);
+  });
+  $("evTbl").querySelectorAll("tbody tr").forEach(tr => tr.onclick = () => openEvent(EV[+tr.dataset.i]));
+}
+
+// ------------------------------------------------------------------ well track
+const wsel = $("wellSel");
+wsel.innerHTML = Object.keys(D.tracks).map(w => `<option>${w}</option>`).join("");
+wsel.onchange = () => { state.sel = null; state.zoom = null; renderTrack(); };
+let trackGeom = null;
+function openEvent(e){
+  state.sel = e._i; wsel.value = e.well;
+  const pad = Math.max(60, (e.md_base - e.md_top) * 1.5);
+  state.zoom = [e.md_top - pad, e.md_base + pad];
+  render(); $("track").scrollIntoView({behavior: "smooth", block: "center"});
+}
+function renderTrack(){
+  const w = wsel.value, T = D.tracks[w]; const cv = $("track"); const [g, W, H] = prep(cv);
+  if (!T){ return; }
+  const evs = EV.filter(e => e.well === w);
+  $("trackHint").textContent = `${T.status} · angle: ${T.alpha_source || "–"}${T.dip_source ? " · dip from " + T.dip_source : ""} · ${evs.length} layer events · drag to zoom, double-click to reset` +
+    (T.notes && T.notes.length ? " · ⚠ " + T.notes.join("; ") : "");
+  let [m0, m1] = state.zoom || [T.md[0], T.md[T.md.length-1]];
+  const idx = T.md.map((m, i) => m >= m0 && m <= m1 ? i : -1).filter(i => i >= 0);
+  const x0 = 64, wd = W - x0 - 16;
+  const panels = [[14, 150], [184, 180], [384, 96]];
+  const xs = linScale(m0, m1, x0, x0 + wd); m0 = xs.lo; m1 = xs.hi;
+  trackGeom = {x0, wd, m0, m1};
+  const sub = a => idx.map(i => a[i]);
+  const md = sub(T.md);
+
+  // layer bands in all panels
+  const bands = (y, h) => T.layers.forEach(([t, b, n]) => {
+    if (b < m0 || t > m1) return;
+    const ev = evs.find(e => Math.abs(e.md_top - t) < 0.01);
+    g.fillStyle = ev && ev.trouble ? "rgba(192,57,43,.16)" : ev && ev.kind === "bounce" ? "rgba(217,130,43,.2)" : "rgba(181,160,51,.18)";
+    g.fillRect(xs.f(Math.max(t, m0)), y, xs.f(Math.min(b, m1)) - xs.f(Math.max(t, m0)), h);
+    if (ev && state.sel === ev._i){ g.strokeStyle = "#d9822b"; g.lineWidth = 2;
+      g.strokeRect(xs.f(Math.max(t, m0)), y, xs.f(Math.min(b, m1)) - xs.f(Math.max(t, m0)), h); }
+  });
+
+  // panel 1: attack angle
+  let [py, ph] = panels[0];
+  if (!T.alpha){
+    bands(py, ph); axesY(g, x0, py, wd, ph, linScale(-1, 1, py + ph, py), "α (°)");
+    g.fillStyle = "#6a7682"; g.textAlign = "left";
+    g.fillText("no along-hole angle (no survey + dip or angle curve) — angles only at the picks:", x0 + 8, py + 18);
+    evs.forEach(e => { if (e.md_top < m0 || e.md_top > m1 || e.alpha_in == null) return;
+      g.fillStyle = e.trouble ? "#c0392b" : "#1f77b4"; g.textAlign = "center";
+      g.fillText(fmt(e.alpha_in, 2) + "°", xs.f(e.md_top), py + ph/2 + 4); });
+  } else {
+  const al = sub(T.alpha);
+  const amax = Math.max(1, ...al.map(Math.abs)) * 1.1;
+  const ya = linScale(-amax, amax, py + ph, py);
+  bands(py, ph);
+  g.fillStyle = "rgba(127,127,127,.12)";
+  g.fillRect(x0, ya.f(D.config.lowAngle), wd, ya.f(-D.config.lowAngle) - ya.f(D.config.lowAngle));
+  axesY(g, x0, py, wd, ph, ya, "α (°)");
+  line(g, md, al, xs, ya, "#1f77b4", 1.5);
+  g.strokeStyle = "#9aa4ad"; g.setLineDash([3,3]); g.beginPath(); g.moveTo(x0, ya.f(0)); g.lineTo(x0 + wd, ya.f(0)); g.stroke(); g.setLineDash([]);
+  g.fillStyle = "#6a7682"; g.textAlign = "left"; g.fillText("down-section ↑ / up-section ↓", x0 + 6, py + 12);
+  }
+
+  // panel 2: stratigraphic position (or ROP when there is no angle curve)
+  [py, ph] = panels[1];
+  bands(py, ph);
+  if (T.strat){
+    const st = sub(T.strat);
+    const ss = linScale(Math.min(...st), Math.max(...st), py, py + ph);   // down = deeper
+    axesY(g, x0, py, wd, ph, ss, "strat. pos. (m)");
+    line(g, md, st, xs, ss, "#1d2733", 1.6);
+  } else if (T.rop){
+    const rv = sub(T.rop).filter(v => v != null);
+    const sr = linScale(0, rv.length ? quant(rv, .99) : 1, py + ph, py);
+    axesY(g, x0, py, wd, ph, sr, "ROP (m/h)");
+    line(g, md, sub(T.rop), xs, sr, "#1d2733", 1.0);
+  } else { axesY(g, x0, py, wd, ph, linScale(0, 1, py + ph, py), ""); }
+  evs.forEach(e => { if (e.md_top < m0 || e.md_top > m1) return; const x = xs.f(e.md_top);
+    g.fillStyle = e.trouble ? "#c0392b" : "#31404e"; g.textAlign = "center";
+    g.fillText(e.kind === "bounce" ? "▲" : "●", x, py + 12); });
+
+  // panel 3: VSH / MSE
+  [py, ph] = panels[2]; bands(py, ph);
+  const yv = linScale(0, 1, py + ph, py); axesY(g, x0, py, wd, ph, yv, "VSH");
+  if (T.vsh) line(g, md, sub(T.vsh), xs, yv, "#8c564b", 1.2);
+  if (T.mse){ const mv = sub(T.mse).filter(v => v != null);
+    if (mv.length){ const ym = linScale(0, quant(mv, .98), py + ph, py);
+      line(g, md, sub(T.mse).map(v => v == null ? null : Math.min(v, ym.hi)), xs, ym, "#2e8b57", 1);
+      g.fillStyle = "#2e8b57"; g.textAlign = "right"; g.fillText(`MSE (0–${fmtTick(ym.hi)} MPa)`, x0 + wd - 4, py + 12); } }
+  g.fillStyle = "#8c564b"; g.textAlign = "left"; if (T.vsh) g.fillText("VSH", x0 + 6, py + 12);
+
+  // MD axis
+  g.fillStyle = "#6a7682"; g.textAlign = "center";
+  xs.ticks.forEach(t => g.fillText(fmtTick(t), xs.f(t), panels[2][0] + panels[2][1] + 14));
+  g.fillStyle = "#31404e"; g.fillText("MD (m)", x0 + wd/2, panels[2][0] + panels[2][1] + 30);
+  if (state.drag){ g.fillStyle = "rgba(217,130,43,.15)"; const [a, b] = state.drag;
+    g.fillRect(Math.min(a, b), 10, Math.abs(b - a), panels[2][0] + panels[2][1] - 10); }
+}
+function axesY(g, x0, y, w, h, ys, lbl){
+  g.strokeStyle = "#ebe8e1"; g.fillStyle = "#6a7682"; g.lineWidth = 1;
+  ys.ticks.forEach(t => { const yy = ys.f(t); if (yy < y - 1 || yy > y + h + 1) return;
+    g.beginPath(); g.moveTo(x0, yy); g.lineTo(x0 + w, yy); g.stroke();
+    g.textAlign = "right"; g.fillText(fmtTick(t), x0 - 5, yy + 4); });
+  g.strokeStyle = "#9aa4ad"; g.strokeRect(x0, y, w, h);
+  g.save(); g.translate(x0 - 46, y + h/2); g.rotate(-Math.PI/2); g.textAlign = "center"; g.fillStyle = "#31404e";
+  g.fillText(lbl, 0, 0); g.restore();
+}
+function line(g, xa, ya, xs, ys, col, lw){
+  g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); let pen = false;
+  for (let i = 0; i < xa.length; i++){
+    if (ya[i] == null){ pen = false; continue; }
+    const x = xs.f(xa[i]), y = ys.f(ya[i]);
+    pen ? g.lineTo(x, y) : g.moveTo(x, y); pen = true;
+  }
+  g.stroke();
+}
+(function(){
+  const cv = $("track");
+  const mdAt = x => trackGeom.m0 + (x - trackGeom.x0) / trackGeom.wd * (trackGeom.m1 - trackGeom.m0);
+  cv.addEventListener("mousedown", ev => { const r = cv.getBoundingClientRect(); const x = ev.clientX - r.left;
+    state.drag = [x, x]; });
+  cv.addEventListener("mousemove", ev => { const r = cv.getBoundingClientRect(); const x = ev.clientX - r.left;
+    if (state.drag){ state.drag[1] = x; renderTrack(); }
+    if (trackGeom){ const m = mdAt(x); const T = D.tracks[wsel.value];
+      if (m >= T.md[0] && m <= T.md[T.md.length-1]){
+        let i = 0; while (i < T.md.length - 1 && T.md[i] < m) i++;
+        tip.innerHTML = `MD ${m.toFixed(1)} m` + (T.alpha ? `<br>α ${fmt(T.alpha[i])}°` : "") +
+          (T.strat ? `<br>strat ${fmt(T.strat[i])} m` : "") + (T.rop ? `<br>ROP ${fmt(T.rop[i],1)} m/h` : "") +
+          (T.vsh ? `<br>VSH ${fmt(T.vsh[i])}` : "") + (T.mse ? `<br>MSE ${fmt(T.mse[i],0)} MPa` : "");
+        tip.style.display = "block"; tip.style.left = (ev.clientX + 14) + "px"; tip.style.top = (ev.clientY + 10) + "px";
+      } } });
+  cv.addEventListener("mouseleave", () => { tip.style.display = "none"; });
+  window.addEventListener("mouseup", () => {
+    if (!state.drag) return; const [a, b] = state.drag; state.drag = null;
+    if (Math.abs(b - a) > 8) state.zoom = [mdAt(Math.min(a, b)), mdAt(Math.max(a, b))];
+    renderTrack();
+  });
+  cv.addEventListener("dblclick", () => { state.zoom = null; renderTrack(); });
+})();
+
+// ------------------------------------------------------------------ main
+function render(){
+  const list = shown();
+  renderKpis(list); renderScatter(list); renderBoxes(list); renderHeat(list);
+  renderPlan(); renderTable(list); renderTrack();
+}
+["xSel","ySel","logY","showThr"].forEach(id => $(id).onchange = render);
+$("cSel").onchange = () => { state.hidden.clear(); render(); };
+window.addEventListener("resize", render);
+const firstTrouble = EV.find(e => e.trouble);
+if (firstTrouble) wsel.value = firstTrouble.well;
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+group,alpha_bin,n,n_bounce,trouble_rate,lost_md_median,lost_md_p10,lost_md_p90,md_in_layer_median
+all,0-0.5,5,3,0.4,29.8,0.0,30.5,31.5
+all,0.5-1,4,2,0.5,25.4,1.2,49.8,49.8
+all,1-2,26,0,0.038,4.5,2.5,8.3,36.6
+all,2-3,7,0,0.286,0.0,0.0,31.5,57.2
+all,3-5,7,0,0.286,0.2,0.0,44.0,57.0
+all,5-8,2,0,0.0,0.4,,,13.6
+down-section / downdip,1-2,5,0,0.2,8.4,8.3,13.4,35.0
+down-section / downdip,2-3,3,0,0.667,31.5,0.0,40.4,90.2
+down-section / downdip,5-8,1,0,0.0,0.1,,,3.0
+down-section / strike,1-2,4,0,0.0,1.3,0.0,8.4,23.9
+down-section / updip,0-0.5,4,3,0.5,30.1,14.9,31.0,31.0
+down-section / updip,0.5-1,3,1,0.333,2.3,0.0,51.0,51.0
+down-section / updip,1-2,7,0,0.0,2.8,2.1,10.8,50.2
+down-section / updip,2-3,1,0,0.0,0.0,,,18.8
+down-section / updip,3-5,3,0,0.667,44.0,2.9,56.9,115.8
+up-section / downdip,1-2,2,0,0.0,11.6,,,42.1
+up-section / downdip,2-3,2,0,0.0,0.0,,,35.4
+up-section / downdip,3-5,1,0,0.0,0.0,,,6.2
+up-section / downdip,5-8,1,0,0.0,0.7,,,24.2
+up-section / strike,1-2,3,0,0.0,0.0,0.0,2.6,19.0
+up-section / updip,0-0.5,1,0,0.0,0.0,,,186.0
+up-section / updip,0.5-1,1,1,1.0,48.5,,,48.5
+up-section / updip,1-2,5,0,0.0,2.6,0.9,11.2,50.2
+up-section / updip,2-3,1,0,0.0,0.0,,,76.2
+up-section / updip,3-5,3,0,0.0,0.0,0.0,0.2,5.5
